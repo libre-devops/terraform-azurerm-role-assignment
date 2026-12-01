@@ -28,6 +28,13 @@ resource "azurerm_role_definition" "this" {
   }
 
   assignable_scopes = length(each.value.assignable_scopes) > 0 ? each.value.assignable_scopes : [each.value.scope]
+
+  timeouts {
+    create = each.value.timeouts.create
+    read   = each.value.timeouts.read
+    update = each.value.timeouts.update
+    delete = each.value.timeouts.delete
+  }
 }
 
 # Standard, always-active RBAC assignments. Privileged roles receive the delegation-deny condition by
@@ -47,6 +54,13 @@ resource "azurerm_role_assignment" "this" {
 
   delegated_managed_identity_resource_id = each.value.delegated_managed_identity_resource_id
   skip_service_principal_aad_check       = each.value.skip_service_principal_aad_check
+
+  timeouts {
+    create = each.value.timeouts.create
+    read   = each.value.timeouts.read
+    update = each.value.timeouts.update
+    delete = each.value.timeouts.delete
+  }
 }
 
 # PIM active assignments: managed by PIM and typically time-bound, but active on creation. No condition
@@ -81,10 +95,16 @@ resource "azurerm_pim_active_role_assignment" "this" {
       }
     }
   }
-}
 
+  timeouts {
+    create = each.value.timeouts.create
+    read   = each.value.timeouts.read
+    delete = each.value.timeouts.delete
+  }
+}
 # PIM eligible assignments: the principal can activate the role just-in-time. This resource supports a
 # condition, so privileged eligible roles are guarded the same way as permanent ones.
+
 resource "azurerm_pim_eligible_role_assignment" "this" {
   for_each = local.pim_eligible
 
@@ -116,5 +136,11 @@ resource "azurerm_pim_eligible_role_assignment" "this" {
         }
       }
     }
+  }
+
+  timeouts {
+    create = each.value.timeouts.create
+    read   = each.value.timeouts.read
+    delete = each.value.timeouts.delete
   }
 }

@@ -51,6 +51,7 @@ EOT
           role_def_key    = role.def_key
           assignment_type = e.assignment_type
           description     = e.description
+          timeouts        = e.timeouts
 
           name                                   = e.name
           condition                              = e.condition

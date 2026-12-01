@@ -88,6 +88,12 @@ DESC
         end_date_time  = optional(string)
       }))
     }))
+    timeouts = optional(object({
+      create = optional(string)
+      read   = optional(string)
+      update = optional(string)
+      delete = optional(string)
+    }), {})
   }))
   default = {}
 
@@ -141,6 +147,12 @@ DESC
       data_actions     = optional(list(string), [])
       not_data_actions = optional(list(string), [])
     })
+    timeouts = optional(object({
+      create = optional(string)
+      read   = optional(string)
+      update = optional(string)
+      delete = optional(string)
+    }), {})
   }))
   default = {}
 

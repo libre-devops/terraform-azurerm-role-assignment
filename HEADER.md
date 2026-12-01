@@ -101,6 +101,15 @@ module "role_assignment" {
   definition id. PIM active and eligible are exercised in [`tests`](./tests) with a mocked provider,
   since PIM needs Entra ID P2 that a test tenant may not carry.
 
+## Upgrading from 4.x
+
+5.x requires azurerm `>= 5.0.0, < 6.0.0`. No resource had an argument removed or renamed in azurerm
+5, so no input changes: a 4.x call works unchanged. The new inputs are optional: `timeouts` on every
+role assignment (applied to each assignment it makes, permanent or PIM) and every role definition.
+
+azurerm 5 registers no resource providers by default; `Microsoft.Authorization`, which role
+assignments and definitions use, is registered on every subscription already.
+
 ## Developing
 
 Local work needs **PowerShell 7+** and **[`just`](https://github.com/casey/just)**, because the recipes
