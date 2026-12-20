@@ -53,16 +53,21 @@ several roles to several principals at one scope. The module does four things a 
   `roleDefinitions/write` on the scope (Owner; User Access Administrator is not enough), and a check
   block flags wildcard-`*` custom roles (Owner-equivalents in disguise).
 
+Every argument of the four resources the module manages (`azurerm_role_assignment`,
+`azurerm_role_definition`, `azurerm_pim_active_role_assignment` and
+`azurerm_pim_eligible_role_assignment`) is an input. CI checks that against the newest azurerm the
+module allows, and validates and tests the module on the oldest.
+
 Assignments carry no tags and are global to their scope, so there is no `resource_group_id`, `location`,
-or `tags` input. Pairs naturally with the `user-assigned-identity`, `keyvault`, and `storage-account`
-modules to grant a workload identity exactly the access it needs.
+or `tags` input. Pairs naturally with the `user-assigned-managed-identity`, `keyvault`, and
+`storage-account` modules to grant a workload identity exactly the access it needs.
 
 ## Usage
 
 ```hcl
 module "role_assignment" {
   source  = "libre-devops/role-assignment/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.2"
 
   role_assignments = {
     # Reader for a workload identity on a resource group.
@@ -92,6 +97,30 @@ module "role_assignment" {
 }
 ```
 
+## Upgrading from 5.1.x to 5.2.0
+
+No input or output is renamed and nothing is replaced.
+
+- **azurerm 5.2.0 or later.** A role assignment has no update timeout before 5.2.0, so the module
+  never validated on 5.0.x or 5.1.x. The provider constraint now says so.
+- **`principal_type` takes `User`, `Group` or `ServicePrincipal`**, the values the provider accepts.
+  `ForeignGroup` and `Device` passed the module's check and then failed in the provider.
+- **Two new warnings.** Neither stops a plan. One is for `justification`, `ticket` or `schedule` on
+  a permanent assignment: they are ignored, so the assignment does not expire. The other is for
+  `name`, `description`, `principal_type`, `delegated_managed_identity_resource_id` or
+  `skip_service_principal_aad_check` on a PIM assignment, which PIM does not take.
+- **The warning for a dropped `name`** now counts `role_definition_keys` as well.
+
+## Upgrading from 4.x
+
+5.x requires azurerm 5 (`>= 5.2.0, < 6.0.0` since module version 5.2.0). No resource had an argument
+removed or renamed in azurerm 5, so no input changes: a 4.x call works unchanged. The new inputs are
+optional: `timeouts` on every role assignment (applied to each assignment it makes, permanent or
+PIM) and every role definition.
+
+azurerm 5 registers no resource providers by default; `Microsoft.Authorization`, which role
+assignments and definitions use, is registered on every subscription already.
+
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - grant the running principal Reader on a resource group
@@ -100,15 +129,6 @@ module "role_assignment" {
   principals (one with a computed id), the guard on and opted out, `principal_type`, and a role given by
   definition id. PIM active and eligible are exercised in [`tests`](./tests) with a mocked provider,
   since PIM needs Entra ID P2 that a test tenant may not carry.
-
-## Upgrading from 4.x
-
-5.x requires azurerm `>= 5.0.0, < 6.0.0`. No resource had an argument removed or renamed in azurerm
-5, so no input changes: a 4.x call works unchanged. The new inputs are optional: `timeouts` on every
-role assignment (applied to each assignment it makes, permanent or PIM) and every role definition.
-
-azurerm 5 registers no resource providers by default; `Microsoft.Authorization`, which role
-assignments and definitions use, is registered on every subscription already.
 
 ## Developing
 
@@ -119,7 +139,8 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
-`just plan`, `just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
+`just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
+`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
 plan/apply/destroy recipes mirror the action, including the storage firewall dance; `just e2e`
 applies an example then always destroys it, defaulting to `minimal`, so nothing is left running).
 Releasing is also `just`:
@@ -152,13 +173,13 @@ The Requirements, Providers, Inputs, Outputs, and Resources below are generated 
 | Name | Version |
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.17.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.2.0, < 6.0.0 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.0.0, < 6.0.0 |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.2.0, < 6.0.0 |
 
 ## Modules
 
@@ -181,7 +202,7 @@ No modules.
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_constrained_delegation_role_ids"></a> [constrained\_delegation\_role\_ids](#input\_constrained\_delegation\_role\_ids) | The privileged role definition ids (name => GUID) whose re-delegation is denied by the ABAC condition<br/>this module applies to privileged assignments. Defaults to the three roles that can grant Azure RBAC<br/>(Owner, User Access Administrator, Role Based Access Control Administrator). Extend this to treat more<br/>roles as privileged. The guard denies the assignee the ability to create or delete role assignments for<br/>any of these roles, so a granted Owner cannot hand Owner (or the other listed roles) to anyone else. | `map(string)` | <pre>{<br/>  "Owner": "8e3af657-a8ff-443c-a75c-2fe8c4bcb635",<br/>  "Role Based Access Control Administrator": "f58310d9-a9f6-439a-9e8d-f62e7b41a168",<br/>  "User Access Administrator": "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9"<br/>}</pre> | no |
 | <a name="input_pim_role_definition_lookup_scope"></a> [pim\_role\_definition\_lookup\_scope](#input\_pim\_role\_definition\_lookup\_scope) | The scope at which PIM `role_names` are resolved to role definition ids (built-in roles resolve at any<br/>scope). Defaults to the current subscription. Set this when a PIM assignment uses a custom role defined<br/>at a different scope, or pass the full role definition id via `role_ids` instead. | `string` | `null` | no |
-| <a name="input_role_assignments"></a> [role\_assignments](#input\_role\_assignments) | The role assignments to create, keyed by a logical label you choose (the label is only for readable<br/>plan output and stable addressing, it is not the Azure resource name). Each entry is expanded over the<br/>cartesian product of `principal_ids` and the combined set of `role_names` + `role_ids`, so one entry<br/>can assign several roles to several principals at one scope.<br/><br/>`assignment_type` selects how the role is granted:<br/><br/>- `permanent` (default): a standard `azurerm_role_assignment` (a persistent, always-active grant).<br/>- `pim_active`: a PIM active assignment (active now, but managed by PIM and typically time-bound).<br/>- `pim_eligible`: a PIM eligible assignment (the principal can activate the role just-in-time).<br/><br/>`role_names` are resolved to a role definition id automatically for the PIM types (which require the<br/>id, not the name); `role_ids` (full role definition resource ids) are used as-is; and<br/>`role_definition_keys` reference custom roles created in this call via `role_definitions`, so<br/>define-then-assign works in one module call. The privileged delegation guard (see<br/>`constrained_delegation_role_ids`) only applies to `permanent` and `pim_eligible` assignments, because<br/>`pim_active` has no condition argument. | <pre>map(object({<br/>    scope                = string<br/>    principal_ids        = optional(list(string), [])<br/>    role_names           = optional(list(string), [])<br/>    role_ids             = optional(list(string), [])<br/>    role_definition_keys = optional(list(string), [])<br/><br/>    assignment_type = optional(string, "permanent")<br/>    principal_type  = optional(string)<br/>    description     = optional(string)<br/><br/>    # permanent (azurerm_role_assignment) only<br/>    name                                   = optional(string)<br/>    condition                              = optional(string)<br/>    condition_version                      = optional(string)<br/>    delegated_managed_identity_resource_id = optional(string)<br/>    skip_service_principal_aad_check       = optional(bool)<br/><br/>    # null: apply the delegation guard automatically when the role is privileged (secure default).<br/>    # true: always apply it. false: never apply it. Ignored for pim_active (no condition support).<br/>    constrain_delegation = optional(bool)<br/><br/>    # PIM (pim_active / pim_eligible) only<br/>    justification = optional(string)<br/>    ticket = optional(object({<br/>      number = optional(string)<br/>      system = optional(string)<br/>    }))<br/>    schedule = optional(object({<br/>      start_date_time = optional(string)<br/>      expiration = optional(object({<br/>        duration_days  = optional(number)<br/>        duration_hours = optional(number)<br/>        end_date_time  = optional(string)<br/>      }))<br/>    }))<br/>    timeouts = optional(object({<br/>      create = optional(string)<br/>      read   = optional(string)<br/>      update = optional(string)<br/>      delete = optional(string)<br/>    }), {})<br/>  }))</pre> | `{}` | no |
+| <a name="input_role_assignments"></a> [role\_assignments](#input\_role\_assignments) | The role assignments to create, keyed by a logical label you choose (the label is only for readable<br/>plan output and stable addressing, it is not the Azure resource name). Each entry is expanded over the<br/>cartesian product of `principal_ids` and the combined set of `role_names` + `role_ids`, so one entry<br/>can assign several roles to several principals at one scope.<br/><br/>`assignment_type` selects how the role is granted:<br/><br/>- `permanent` (default): a standard `azurerm_role_assignment` (a persistent, always-active grant).<br/>- `pim_active`: a PIM active assignment (active now, but managed by PIM and typically time-bound).<br/>- `pim_eligible`: a PIM eligible assignment (the principal can activate the role just-in-time).<br/><br/>`role_names` are resolved to a role definition id automatically for the PIM types (which require the<br/>id, not the name); `role_ids` (full role definition resource ids) are used as-is; and<br/>`role_definition_keys` reference custom roles created in this call via `role_definitions`, so<br/>define-then-assign works in one module call. The privileged delegation guard (see<br/>`constrained_delegation_role_ids`) only applies to `permanent` and `pim_eligible` assignments, because<br/>`pim_active` has no condition argument. | <pre>map(object({<br/>    scope                = string<br/>    principal_ids        = optional(list(string), [])<br/>    role_names           = optional(list(string), [])<br/>    role_ids             = optional(list(string), [])<br/>    role_definition_keys = optional(list(string), [])<br/><br/>    assignment_type = optional(string, "permanent")<br/><br/>    # permanent (azurerm_role_assignment) only; condition and condition_version also apply to<br/>    # pim_eligible<br/>    name                                   = optional(string)<br/>    description                            = optional(string)<br/>    principal_type                         = optional(string)<br/>    condition                              = optional(string)<br/>    condition_version                      = optional(string)<br/>    delegated_managed_identity_resource_id = optional(string)<br/>    skip_service_principal_aad_check       = optional(bool)<br/><br/>    # null: apply the delegation guard automatically when the role is privileged (secure default).<br/>    # true: always apply it. false: never apply it. Ignored for pim_active (no condition support).<br/>    constrain_delegation = optional(bool)<br/><br/>    # PIM (pim_active / pim_eligible) only<br/>    justification = optional(string)<br/>    ticket = optional(object({<br/>      number = optional(string)<br/>      system = optional(string)<br/>    }))<br/>    schedule = optional(object({<br/>      start_date_time = optional(string)<br/>      expiration = optional(object({<br/>        duration_days  = optional(number)<br/>        duration_hours = optional(number)<br/>        end_date_time  = optional(string)<br/>      }))<br/>    }))<br/>    timeouts = optional(object({<br/>      create = optional(string)<br/>      read   = optional(string)<br/>      update = optional(string)<br/>      delete = optional(string)<br/>    }), {})<br/>  }))</pre> | `{}` | no |
 | <a name="input_role_definitions"></a> [role\_definitions](#input\_role\_definitions) | Custom Azure RBAC role definitions to create, keyed by role name (custom role names are unique per<br/>tenant, so make them distinctive). `scope` is where the definition is stored (a management group,<br/>subscription, or resource group id); `assignable_scopes` defaults to just that scope when empty.<br/>`permissions` holds the control-plane `actions`/`not_actions` and data-plane<br/>`data_actions`/`not_data_actions`. Assignments in the same call reference a definition through<br/>`role_definition_keys`. Creating a definition needs `Microsoft.Authorization/roleDefinitions/write`<br/>on the scope (Owner; User Access Administrator is NOT enough). A freshly created definition can take<br/>a short while to become assignable (Azure RBAC replication), so a first apply may need a retry when<br/>the definition and a same-call assignment race. | <pre>map(object({<br/>    scope              = string<br/>    description        = optional(string)<br/>    assignable_scopes  = optional(list(string), [])<br/>    role_definition_id = optional(string)<br/>    permissions = object({<br/>      actions          = optional(list(string), [])<br/>      not_actions      = optional(list(string), [])<br/>      data_actions     = optional(list(string), [])<br/>      not_data_actions = optional(list(string), [])<br/>    })<br/>    timeouts = optional(object({<br/>      create = optional(string)<br/>      read   = optional(string)<br/>      update = optional(string)<br/>      delete = optional(string)<br/>    }), {})<br/>  }))</pre> | `{}` | no |
 
 ## Outputs

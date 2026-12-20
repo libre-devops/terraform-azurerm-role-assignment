@@ -102,9 +102,9 @@ resource "azurerm_pim_active_role_assignment" "this" {
     delete = each.value.timeouts.delete
   }
 }
+
 # PIM eligible assignments: the principal can activate the role just-in-time. This resource supports a
 # condition, so privileged eligible roles are guarded the same way as permanent ones.
-
 resource "azurerm_pim_eligible_role_assignment" "this" {
   for_each = local.pim_eligible
 

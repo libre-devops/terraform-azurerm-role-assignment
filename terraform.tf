@@ -3,8 +3,10 @@ terraform {
 
   required_providers {
     azurerm = {
-      source  = "hashicorp/azurerm"
-      version = ">= 5.0.0, < 6.0.0"
+      source = "hashicorp/azurerm"
+      # 5.2.0 is the first release that updates a role assignment in place, and so the first with
+      # the update timeout this module sets.
+      version = ">= 5.2.0, < 6.0.0"
     }
   }
 }

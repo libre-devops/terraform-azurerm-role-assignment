@@ -60,11 +60,12 @@ DESC
     role_definition_keys = optional(list(string), [])
 
     assignment_type = optional(string, "permanent")
-    principal_type  = optional(string)
-    description     = optional(string)
 
-    # permanent (azurerm_role_assignment) only
+    # permanent (azurerm_role_assignment) only; condition and condition_version also apply to
+    # pim_eligible
     name                                   = optional(string)
+    description                            = optional(string)
+    principal_type                         = optional(string)
     condition                              = optional(string)
     condition_version                      = optional(string)
     delegated_managed_identity_resource_id = optional(string)
@@ -103,8 +104,8 @@ DESC
   }
 
   validation {
-    condition     = alltrue([for e in values(var.role_assignments) : e.principal_type == null || contains(["User", "Group", "ServicePrincipal", "ForeignGroup", "Device"], coalesce(e.principal_type, "User"))])
-    error_message = "principal_type, when set, must be one of: User, Group, ServicePrincipal, ForeignGroup, Device."
+    condition     = alltrue([for e in values(var.role_assignments) : e.principal_type == null || contains(["User", "Group", "ServicePrincipal"], coalesce(e.principal_type, "User"))])
+    error_message = "principal_type, when set, must be one of: User, Group, ServicePrincipal."
   }
 
   validation {

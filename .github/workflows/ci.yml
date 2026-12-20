@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   validate:
-    name: Validate (analyzer, fmt, validate, test, schema coverage, tflint, trivy)
+    name: Validate (analyzer, fmt, validate, test, provider floor, schema coverage, tflint, trivy)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,6 +50,22 @@ jobs:
             terraform -chdir="${d}" validate
           done
           terraform test
+
+      # The oldest azurerm the constraint in terraform.tf allows. An override file pins it in a copy
+      # of the module, so an argument that only a later provider has fails here.
+      - name: Validate and test on the oldest provider the module allows
+        run: |
+          set -euo pipefail
+          floor="$(sed -n 's/^ *version *= *">= *\([0-9][0-9.]*\),.*/\1/p' terraform.tf | head -n 1)"
+          test -n "${floor}"
+          work="$(mktemp -d)"
+          cp ./*.tf "${work}/"
+          cp -r tests "${work}/tests"
+          printf 'terraform {\n  required_providers {\n    azurerm = {\n      source  = "hashicorp/azurerm"\n      version = "= %s"\n    }\n  }\n}\n' "${floor}" > "${work}/floor_override.tf"
+          terraform -chdir="${work}" init -backend=false -input=false >/dev/null
+          terraform -chdir="${work}" version
+          terraform -chdir="${work}" validate
+          terraform -chdir="${work}" test
 
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3

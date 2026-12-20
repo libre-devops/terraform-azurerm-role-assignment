@@ -289,3 +289,147 @@ run "warns_on_wildcard_custom_role" {
 
   expect_failures = [check.custom_roles_avoid_wildcard_actions]
 }
+
+# Every argument of a permanent assignment reaches the resource, the update timeout included.
+run "permanent_arguments_pass_through" {
+  command = plan
+
+  variables {
+    role_assignments = {
+      full = {
+        scope                                  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001"
+        principal_ids                          = ["11111111-1111-1111-1111-111111111111"]
+        role_names                             = ["Reader"]
+        name                                   = "33333333-3333-3333-3333-333333333333"
+        description                            = "Reader for the test principal"
+        principal_type                         = "ServicePrincipal"
+        condition                              = "@Resource[Microsoft.Storage/storageAccounts:name] StringEquals 'stldoukstst001'"
+        delegated_managed_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-ldo-uks-tst-001"
+        skip_service_principal_aad_check       = true
+        timeouts                               = { create = "20m", read = "4m", update = "20m", delete = "20m" }
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.this["full|r0|p0"].name == "33333333-3333-3333-3333-333333333333"
+    error_message = "name should reach an entry that makes one assignment."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.this["full|r0|p0"].description == "Reader for the test principal"
+    error_message = "description should reach the assignment."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.this["full|r0|p0"].principal_type == "ServicePrincipal"
+    error_message = "principal_type should reach the assignment."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.this["full|r0|p0"].condition_version == "2.0"
+    error_message = "condition_version should default to 2.0 when a condition is set."
+  }
+
+  assert {
+    condition     = endswith(azurerm_role_assignment.this["full|r0|p0"].delegated_managed_identity_resource_id, "/userAssignedIdentities/id-ldo-uks-tst-001")
+    error_message = "delegated_managed_identity_resource_id should reach the assignment."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.this["full|r0|p0"].skip_service_principal_aad_check == true
+    error_message = "skip_service_principal_aad_check should reach the assignment."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.this["full|r0|p0"].timeouts.update == "20m"
+    error_message = "The update timeout should reach the assignment."
+  }
+}
+
+# The provider takes three principal types. The module refuses any other at plan, by label.
+run "rejects_principal_type_the_provider_refuses" {
+  command = plan
+
+  variables {
+    role_assignments = {
+      device = {
+        scope          = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001"
+        principal_ids  = ["11111111-1111-1111-1111-111111111111"]
+        role_names     = ["Reader"]
+        principal_type = "Device"
+      }
+    }
+  }
+
+  expect_failures = [var.role_assignments]
+}
+
+# A name on an entry that makes two assignments through role_definition_keys is dropped, with a warning.
+run "warns_when_name_is_dropped_for_definition_keys" {
+  command = plan
+
+  variables {
+    role_definitions = {
+      "Tag Reader (test)" = {
+        scope = "/subscriptions/00000000-0000-0000-0000-000000000000"
+        permissions = {
+          actions = ["Microsoft.Resources/tags/read"]
+        }
+      }
+      "Group Reader (test)" = {
+        scope = "/subscriptions/00000000-0000-0000-0000-000000000000"
+        permissions = {
+          actions = ["Microsoft.Resources/subscriptions/resourceGroups/read"]
+        }
+      }
+    }
+    role_assignments = {
+      named = {
+        scope                = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001"
+        principal_ids        = ["11111111-1111-1111-1111-111111111111"]
+        role_definition_keys = ["Tag Reader (test)", "Group Reader (test)"]
+        name                 = "33333333-3333-3333-3333-333333333333"
+      }
+    }
+  }
+
+  expect_failures = [check.name_only_on_single_expansion]
+}
+
+# schedule on a permanent assignment does nothing, so the module says so.
+run "warns_on_pim_arguments_on_a_permanent_assignment" {
+  command = plan
+
+  variables {
+    role_assignments = {
+      timed = {
+        scope         = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001"
+        principal_ids = ["11111111-1111-1111-1111-111111111111"]
+        role_names    = ["Reader"]
+        schedule      = { expiration = { duration_hours = 8 } }
+      }
+    }
+  }
+
+  expect_failures = [check.pim_arguments_need_a_pim_type]
+}
+
+# description on a PIM assignment does nothing, so the module says so.
+run "warns_on_permanent_arguments_on_a_pim_assignment" {
+  command = plan
+
+  variables {
+    role_assignments = {
+      described = {
+        scope           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-001"
+        principal_ids   = ["11111111-1111-1111-1111-111111111111"]
+        role_names      = ["Reader"]
+        assignment_type = "pim_eligible"
+        description     = "PIM takes no description"
+      }
+    }
+  }
+
+  expect_failures = [check.permanent_arguments_need_a_permanent_type]
+}

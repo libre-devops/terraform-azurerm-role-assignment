@@ -45,7 +45,7 @@ locals {
     # identity replicates into Entra ID.
     readers = {
       scope                            = module.rg.ids[local.rg_name]
-      principal_ids                    = [data.azurerm_client_config.current.object_id, azurerm_user_assigned_identity.example.principal_id]
+      principal_ids                    = [data.azurerm_client_config.current.object_id, module.user_assigned_managed_identity.principal_ids[local.uai_name]]
       role_names                       = ["Reader"]
       skip_service_principal_aad_check = true
     }
@@ -61,7 +61,7 @@ locals {
     # Privileged role with the guard explicitly opted out, plus principal_type and the SP AAD check.
     owner_unguarded = {
       scope                            = module.rg.ids[local.rg_name]
-      principal_ids                    = [azurerm_user_assigned_identity.example.principal_id]
+      principal_ids                    = [module.user_assigned_managed_identity.principal_ids[local.uai_name]]
       role_names                       = ["Owner"]
       constrain_delegation             = false
       principal_type                   = "ServicePrincipal"
@@ -94,7 +94,7 @@ locals {
     # ticket, and the schedule / expiration blocks.
     jit_contributor = {
       scope           = module.rg.ids[local.rg_name]
-      principal_ids   = [azurerm_user_assigned_identity.example.principal_id]
+      principal_ids   = [module.user_assigned_managed_identity.principal_ids[local.uai_name]]
       role_names      = ["Contributor"]
       assignment_type = "pim_eligible"
       justification   = "Just-in-time Contributor for the example identity"
@@ -135,11 +135,17 @@ module "rg" {
 
 # A second principal whose id is only known after apply, so the example proves the module keeps its
 # for_each keys plan-known even when principal_id is computed.
-resource "azurerm_user_assigned_identity" "example" {
-  resource_group_name = module.rg.names[local.rg_name]
-  location            = local.location
-  tags                = module.tags.tags
-  name                = local.uai_name
+module "user_assigned_managed_identity" {
+  source  = "libre-devops/user-assigned-managed-identity/azurerm"
+  version = "~> 5.0"
+
+  resource_group_id = module.rg.ids[local.rg_name]
+  location          = local.location
+  tags              = module.tags.tags
+
+  user_assigned_identities = {
+    (local.uai_name) = {}
+  }
 }
 
 # Look up a role by name to feed role_ids (proves role_ids works alongside role_names).
@@ -183,13 +189,13 @@ module "role_assignment" {
 | Name | Version |
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.17.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.2.0, < 6.0.0 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.0.0, < 6.0.0 |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.2.0, < 6.0.0 |
 
 ## Modules
 
@@ -198,12 +204,12 @@ module "role_assignment" {
 | <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 5.0 |
 | <a name="module_role_assignment"></a> [role\_assignment](#module\_role\_assignment) | ../../ | n/a |
 | <a name="module_tags"></a> [tags](#module\_tags) | libre-devops/tags/azurerm | ~> 4.0 |
+| <a name="module_user_assigned_managed_identity"></a> [user\_assigned\_managed\_identity](#module\_user\_assigned\_managed\_identity) | libre-devops/user-assigned-managed-identity/azurerm | ~> 5.0 |
 
 ## Resources
 
 | Name | Type |
 | ---- | ---- |
-| [azurerm_user_assigned_identity.example](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/user_assigned_identity) | resource |
 | [azurerm_client_config.current](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/client_config) | data source |
 | [azurerm_role_definition.monitoring_reader](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/role_definition) | data source |
 

@@ -53,16 +53,21 @@ several roles to several principals at one scope. The module does four things a 
   `roleDefinitions/write` on the scope (Owner; User Access Administrator is not enough), and a check
   block flags wildcard-`*` custom roles (Owner-equivalents in disguise).
 
+Every argument of the four resources the module manages (`azurerm_role_assignment`,
+`azurerm_role_definition`, `azurerm_pim_active_role_assignment` and
+`azurerm_pim_eligible_role_assignment`) is an input. CI checks that against the newest azurerm the
+module allows, and validates and tests the module on the oldest.
+
 Assignments carry no tags and are global to their scope, so there is no `resource_group_id`, `location`,
-or `tags` input. Pairs naturally with the `user-assigned-identity`, `keyvault`, and `storage-account`
-modules to grant a workload identity exactly the access it needs.
+or `tags` input. Pairs naturally with the `user-assigned-managed-identity`, `keyvault`, and
+`storage-account` modules to grant a workload identity exactly the access it needs.
 
 ## Usage
 
 ```hcl
 module "role_assignment" {
   source  = "libre-devops/role-assignment/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.2"
 
   role_assignments = {
     # Reader for a workload identity on a resource group.
@@ -92,6 +97,30 @@ module "role_assignment" {
 }
 ```
 
+## Upgrading from 5.1.x to 5.2.0
+
+No input or output is renamed and nothing is replaced.
+
+- **azurerm 5.2.0 or later.** A role assignment has no update timeout before 5.2.0, so the module
+  never validated on 5.0.x or 5.1.x. The provider constraint now says so.
+- **`principal_type` takes `User`, `Group` or `ServicePrincipal`**, the values the provider accepts.
+  `ForeignGroup` and `Device` passed the module's check and then failed in the provider.
+- **Two new warnings.** Neither stops a plan. One is for `justification`, `ticket` or `schedule` on
+  a permanent assignment: they are ignored, so the assignment does not expire. The other is for
+  `name`, `description`, `principal_type`, `delegated_managed_identity_resource_id` or
+  `skip_service_principal_aad_check` on a PIM assignment, which PIM does not take.
+- **The warning for a dropped `name`** now counts `role_definition_keys` as well.
+
+## Upgrading from 4.x
+
+5.x requires azurerm 5 (`>= 5.2.0, < 6.0.0` since module version 5.2.0). No resource had an argument
+removed or renamed in azurerm 5, so no input changes: a 4.x call works unchanged. The new inputs are
+optional: `timeouts` on every role assignment (applied to each assignment it makes, permanent or
+PIM) and every role definition.
+
+azurerm 5 registers no resource providers by default; `Microsoft.Authorization`, which role
+assignments and definitions use, is registered on every subscription already.
+
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - grant the running principal Reader on a resource group
@@ -100,15 +129,6 @@ module "role_assignment" {
   principals (one with a computed id), the guard on and opted out, `principal_type`, and a role given by
   definition id. PIM active and eligible are exercised in [`tests`](./tests) with a mocked provider,
   since PIM needs Entra ID P2 that a test tenant may not carry.
-
-## Upgrading from 4.x
-
-5.x requires azurerm `>= 5.0.0, < 6.0.0`. No resource had an argument removed or renamed in azurerm
-5, so no input changes: a 4.x call works unchanged. The new inputs are optional: `timeouts` on every
-role assignment (applied to each assignment it makes, permanent or PIM) and every role definition.
-
-azurerm 5 registers no resource providers by default; `Microsoft.Authorization`, which role
-assignments and definitions use, is registered on every subscription already.
 
 ## Developing
 
@@ -119,7 +139,8 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
-`just plan`, `just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
+`just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
+`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
 plan/apply/destroy recipes mirror the action, including the storage firewall dance; `just e2e`
 applies an example then always destroys it, defaulting to `minimal`, so nothing is left running).
 Releasing is also `just`:
