@@ -130,6 +130,25 @@ assignments and definitions use, is registered on every subscription already.
   definition id. PIM active and eligible are exercised in [`tests`](./tests) with a mocked provider,
   since PIM needs Entra ID P2 that a test tenant may not carry.
 
+## Terraform policy
+
+[`policies`](./policies) holds [Terraform policies](https://developer.hashicorp.com/terraform/policy) for
+the resources this module manages. In an HCP Terraform or Terraform Enterprise policy set they check
+every plan, whichever module or resource block a resource comes from.
+
+| Policy | Resource | What it asks for |
+|--------|----------|------------------|
+| `privileged_role_is_constrained` | `azurerm_role_assignment` | Set condition to limit the role assignments the holder can make and delete, so that a role that grants access is not handed on. The Libre DevOps role-assignment module does this unless `constrain_delegation` is false. Ignore this if the holder is meant to grant any role. |
+| `privileged_role_is_constrained` | `azurerm_pim_eligible_role_assignment` | Set condition to limit the role assignments the holder can make and delete, so that a role that grants access is not handed on. The Libre DevOps role-assignment module does this unless `constrain_delegation` is false. Ignore this if the holder is meant to grant any role. |
+| `no_wildcard_action` | `azurerm_role_definition` | List the actions the role needs in place of * in actions, so that a custom role is not Owner under another name. Ignore this if `not_actions` takes away what the role must not do. |
+
+They warn and never stop a run, and the module works the same without them. To use them, copy the
+folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
+the ones that should stop a run. They need Terraform 1.17 or later. `just policy` checks them with
+[`tfpolicy`](https://developer.hashicorp.com/terraform/policy/install), and the
+[Terraform policy standards](https://libredevops.org/docs/documents/terraform-policy-standards) say how
+they are written.
+
 ## Developing
 
 Local work needs **PowerShell 7+** and **[`just`](https://github.com/casey/just)**, because the recipes
@@ -140,10 +159,10 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
 `just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
-`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
-plan/apply/destroy recipes mirror the action, including the storage firewall dance; `just e2e`
-applies an example then always destroys it, defaulting to `minimal`, so nothing is left running).
-Releasing is also `just`:
+`just apply`, `just destroy`, `just e2e`, `just test`, `just policy` (the Terraform policies and
+their tests; needs tfpolicy), and `just docs` (the plan/apply/destroy recipes mirror the action,
+including the storage firewall dance; `just e2e` applies an example then always destroys it,
+defaulting to `minimal`, so nothing is left running). Releasing is also `just`:
 `just increment-release [patch|minor|major]` bumps, tags, and publishes a GitHub release, and the
 Terraform Registry picks up the tag.
 
